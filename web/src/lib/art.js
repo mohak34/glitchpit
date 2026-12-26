@@ -409,8 +409,7 @@ function world1(lv) {
   c.cable(262, 12, 520, 6, 26, st[1], 2);
   const L2 = c.can();
   // playfield
-  const t = new Pix(lv.pw, H),
-    rnd = rng(5);
+  const t = new Pix(lv.pw, H);
   // back wall panels behind the gate housing
   t.fill(330, 24, 210, 144, st, (u, v, x, y) => {
     if (
@@ -434,9 +433,24 @@ function world1(lv) {
   });
   t.hcyl(330, 120, 210, 5, rust, 0.3, 0.5);
   t.hcyl(330, 128, 210, 3, st, 0.3, 0.5);
-  for (const x of [64, 140, 250, 318, 420, 500]) {
-    t.cyl(x, 180, 14, 36, st, 0.3, 0.5);
-    t.rect(x - 2, 180, 18, 3, st[3]);
+  for (const [x, y] of [
+    [152, 164],
+    [210, 164],
+    [266, 134],
+    [342, 134],
+  ]) {
+    t.cyl(x, y, 13, H - y, st, 0.3, 0.65);
+    for (let row = y; row < 192; row += 22) {
+      t.rect(x - 2, row, 17, 4, st[2]);
+      t.rect(x - 2, row, 17, 1, st[5]);
+    }
+  }
+  t.hcyl(242, 158, 146, 7, rust, 0.3, 0.7);
+  t.hcyl(242, 169, 146, 5, st, 0.3, 0.74);
+  for (let x = 246; x < 384; x += 32) {
+    t.line(x, 134, x + 31, 157, st[2], 2);
+    t.line(x + 31, 134, x, 157, st[3], 2);
+    t.rect(x, 154, 3, 22, st[3]);
   }
   paintTiles(t, lv, {
     ramp: st,
@@ -1329,14 +1343,10 @@ function world3(lv) {
       const im = strip[((time / 7) | 0) % 8];
       x.save();
       x.beginPath();
-      x.rect(96 - cam, 190, 192, 26);
+      x.rect(lv.platforms[0][2] - cam, 190, lv.platforms[2][0] - lv.platforms[0][2], 26);
       x.clip();
       for (let i = 0; i < 4; i++) x.drawImage(im, 96 + i * 64 - cam - (((time * 0.1) % 64) | 0), 196);
-      x.drawImage(im, 96 + 4 * 64 - cam - (((time * 0.1) % 64) | 0), 196);
-      x.globalCompositeOperation = 'lighter';
-      x.globalAlpha = 0.5;
       x.restore();
-      x.globalAlpha = 1;
     },
     front(x, cam, time, s, vw) {
       for (let i = 0; i < 54; i++) {
@@ -1822,7 +1832,7 @@ function sprite(frame, mask, face, lv) {
 export function createScene(canvas, level, room) {
   const g = new Uint8Array(W * H);
   for (const [left, y, w] of room.platforms) {
-    const height = left === 0 || left + w === W ? H - y : 12;
+    const height = left === 0 || (level !== 0 && left + w === W) ? H - y : 12;
     for (let row = y; row < y + height; row++) g.fill(1, row * W + left, row * W + left + w);
   }
   const lv = {

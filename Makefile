@@ -23,6 +23,7 @@ site: wasm
 	cd web && bun install --frozen-lockfile
 	cd web && bun run check
 	cd web && bun run build
+	cd web && node offline.mjs
 
 test-web: site
 	cd web && bun run test
