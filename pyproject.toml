@@ -9,3 +9,7 @@ dev = ["ruff", "ty"]
 
 [tool.ruff]
 line-length = 100
+extend-exclude = ["submissions"]
+
+[tool.ty.src]
+exclude = ["submissions"]
