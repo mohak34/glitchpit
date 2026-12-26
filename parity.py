@@ -1,11 +1,10 @@
 """Audit the checked-in trial, then compare every frame with the browser binding."""
 
-import hashlib
 import json
 import subprocess
 
 import engine
-from evaluate import AGENTS, RESULTS
+from evaluate import AGENTS, BASELINES, RESULTS, baseline_source, summarize
 from fixtures import SOLUTIONS, WITNESSES
 from judge import Replay, unpack, verify
 from pit import REWIND, RIGHT
@@ -29,17 +28,20 @@ def main() -> None:
         assert tape["fault"] == fault and unpack(tape) == keys
         assert verify(tape) == dict.fromkeys(labels, len(keys))
         tapes.append(tape)
-    for key, name in AGENTS.items():
-        run = next(r for r in report["runs"] if r["name"] == name)
-        file = engine.ROOT / "submissions" / f"{key}.py"
-        assert hashlib.sha256(file.read_bytes()).hexdigest() == run["sha256"]
+    sources = {
+        name: (engine.ROOT / "submissions" / f"{key}.py").read_bytes()
+        for key, name in AGENTS.items()
+    }
+    sources.update({name: baseline_source(key) for key, name in BASELINES.items()})
+    assert sorted(sources) == sorted(r["name"] for r in report["runs"])
+    assert report["runs"] == sorted(report["runs"], key=lambda r: (-r["score"], r["ticks"]))
     for run in report["runs"]:
         cases = run["cases"]
         assert [(c["level"], c["fault"]) for c in cases] == [
             (n, f) for n in range(5) for f in (0, 2 * n + 1, 2 * n + 2)
         ]
-        assert run["score"] == sum(c["score"] for c in cases)
-        assert run["hits"] == sum(c["score"] == 1 for c in cases)
+        name = run["name"]
+        assert run == summarize(name, name in BASELINES.values(), sources[name], cases)
         for case in cases:
             if tape := case["replay"]:
                 assert tape["level"] == case["level"] and tape["fault"] == case["fault"]

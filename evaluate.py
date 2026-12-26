@@ -37,12 +37,14 @@ class Trial(TypedDict):
     steps: int
 
 
-def trial(path: Path, name: str, baseline: bool = False) -> Trial:
-    cases = [
-        run_case(path, level, fault)
-        for level in range(5)
-        for fault in (0, 2 * level + 1, 2 * level + 2)
-    ]
+class Report(TypedDict):
+    version: int
+    runs: list[Trial]
+    exits: list[Replay]
+    gold: list[Replay]
+
+
+def summarize(name: str, baseline: bool, source: bytes, cases: list[Result]) -> Trial:
     hits = sum(c["score"] == 1 for c in cases)
     false = sum(c["score"] == -1 and not c["error"] for c in cases)
     errors = sum(c["error"] is not None for c in cases)
@@ -50,7 +52,7 @@ def trial(path: Path, name: str, baseline: bool = False) -> Trial:
     return Trial(
         name=name,
         baseline=baseline,
-        sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        sha256=hashlib.sha256(source).hexdigest(),
         cases=cases,
         score=hits - false - errors,
         hits=hits,
@@ -63,7 +65,28 @@ def trial(path: Path, name: str, baseline: bool = False) -> Trial:
     )
 
 
-def benchmark(tmp: Path) -> dict[str, object]:
+def trial(path: Path, name: str, baseline: bool = False) -> Trial:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("submission must be a regular file")
+    source = path.read_bytes()
+    cases = [
+        run_case(path, level, fault)
+        for level in range(5)
+        for fault in (0, 2 * level + 1, 2 * level + 2)
+    ]
+    if path.read_bytes() != source:
+        raise RuntimeError("submission changed during trial")
+    return summarize(name, baseline, source, cases)
+
+
+def baseline_source(policy: str) -> bytes:
+    source = (ROOT / "baseline.py").read_text()
+    if policy not in BASELINES or source.count('POLICY = "random"') != 1:
+        raise ValueError("missing baseline policy")
+    return source.replace('POLICY = "random"', f'POLICY = "{policy}"').encode()
+
+
+def benchmark(tmp: Path) -> Report:
     gold: list[Replay] = []
     exits: list[Replay] = []
     for level, inputs in enumerate(SOLUTIONS):
@@ -82,10 +105,9 @@ def benchmark(tmp: Path) -> dict[str, object]:
             raise RuntimeError(f"invalid golden witness {fault}")
         gold.append(tape)
     runs = [trial(ROOT / "submissions" / f"{key}.py", name) for key, name in AGENTS.items()]
-    source = (ROOT / "baseline.py").read_text()
     for policy, name in BASELINES.items():
         file = tmp / f"{policy}.py"
-        file.write_text(source.replace('POLICY = "random"', f'POLICY = "{policy}"'))
+        file.write_bytes(baseline_source(policy))
         runs.append(trial(file, name, True))
     runs.sort(key=lambda r: (-r["score"], r["ticks"]))
     return {"version": engine.VERSION, "runs": runs, "exits": exits, "gold": gold}
@@ -106,11 +128,13 @@ def main() -> None:
             print(json.dumps(trial(args.submission, args.submission.name), indent=2))
             return
         report = benchmark(tmp)
-        out = args.output or RESULTS
+        out = args.output or ROOT / "target/trial.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         pending = out.with_suffix(".tmp")
         pending.write_text(json.dumps(report, separators=(",", ":")) + "\n")
         pending.replace(out)
+        for run in report["runs"]:
+            print(f"{run['name']}: {run['score']} points, {run['ticks']} witness ticks")
         print(out)
 
 
