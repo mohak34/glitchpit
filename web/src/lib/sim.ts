@@ -75,14 +75,27 @@ export const VERSION = 1;
 export const LIMIT = 900;
 export function unpack(tape: Tape): number[] {
   const { version, level, fault, inputs } = tape;
-  if (version !== VERSION || !Number.isInteger(level) || level < 0 || level >= 5 ||
-    ![0, 2 * level + 1, 2 * level + 2].includes(fault) || !Array.isArray(inputs)) {
+  if (
+    version !== VERSION ||
+    !Number.isInteger(level) ||
+    level < 0 ||
+    level >= 5 ||
+    ![0, 2 * level + 1, 2 * level + 2].includes(fault) ||
+    !Array.isArray(inputs)
+  ) {
     throw new Error('Invalid replay header');
   }
   const keys: number[] = [];
   for (const pair of inputs) {
-    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isInteger) ||
-      pair[0] < 0 || pair[0] > 31 || pair[1] <= 0 || pair[1] > LIMIT - keys.length) {
+    if (
+      !Array.isArray(pair) ||
+      pair.length !== 2 ||
+      !pair.every(Number.isInteger) ||
+      pair[0] < 0 ||
+      pair[0] > 31 ||
+      pair[1] <= 0 ||
+      pair[1] > LIMIT - keys.length
+    ) {
       throw new Error('Invalid replay input');
     }
     for (let n = 0; n < pair[1]; n++) keys.push(pair[0]);
@@ -126,6 +139,6 @@ export class Sim {
   replay(tape: Tape): Frame[] {
     const keys = unpack(tape);
     this.reset(tape.level, tape.fault);
-    return [this.state(), ...keys.map(mask => this.step(mask))];
+    return [this.state(), ...keys.map((mask) => this.step(mask))];
   }
 }
